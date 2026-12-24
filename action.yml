@@ -84,5 +84,5 @@ outputs:
   version:
     description: The version created for the PR
 runs:
-  using: node16
+  using: node24
   main: dist/index.js

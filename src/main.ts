@@ -1,6 +1,5 @@
 import {promises as fs} from 'fs';
 import {join, normalize, resolve} from 'path';
-import * as stream from 'stream';
 
 import {
 	setFailed,
@@ -13,13 +12,14 @@ import {
 } from '@actions/core';
 import {exec as _exec, ExecOptions, getExecOutput} from '@actions/exec';
 import {getOctokit, context} from '@actions/github';
-import {render as _render} from 'ejs';
+import ejs from 'ejs';
 import semver from 'semver';
 
-import getInputs, {InputsType} from './schema';
-import {Octokit} from '@octokit/core';
+import getInputs, {InputsType} from './schema.js';
 
-(async () => {
+type Octokit = ReturnType<typeof getOctokit>;
+
+void (async () => {
 	try {
 		const inputs = await getInputs();
 
@@ -200,9 +200,9 @@ async function runCargoRelease(
 	await installToolIfNotExists('cargo-release');
 
 	debug('running cargo release');
-	const workspaceRoot: string = JSON.parse(
+	const {workspace_root: workspaceRoot} = JSON.parse(
 		await execWithOutput('cargo', ['metadata', '--format-version=1'])
-	)?.workspace_root;
+	) as {workspace_root: string};
 	debug(`got workspace root: ${workspaceRoot}`);
 
 	const cwd = (crates.length === 1 ? crates[0]?.path : null) ?? workspaceRoot;
@@ -220,7 +220,7 @@ async function runCargoRelease(
 		try {
 			info('Changes since last release (if any):');
 			await execAndSucceed('cargo', ['release', 'changes'], {cwd});
-		} catch (_err: unknown) {
+		} catch {
 			// ignore
 		}
 
@@ -381,7 +381,7 @@ async function makePR(
 	if (!template?.trim().length) {
 		debug('using default template');
 		template = await fs.readFile(
-			join(__dirname, 'default-template.ejs'),
+			join(import.meta.dirname, 'default-template.ejs'),
 			'utf-8'
 		);
 	}
@@ -391,7 +391,7 @@ async function makePR(
 
 	debug('making request to github to create PR');
 	const {
-		data: {url}
+		data: {url, number}
 	} = await octokit.request('POST /repos/{owner}/{repo}/pulls', {
 		...context.repo,
 		title,
@@ -415,6 +415,14 @@ async function makePR(
 
 	info(`PR opened: ${publicUrl}`);
 	setOutput('pr-url', publicUrl.toString());
+
+	if (pr.label) {
+		info(`Adding label ${pr.label}`);
+		await octokit.request(
+			'POST /repos/{owner}/{repo}/issues/{issue_number}/labels',
+			{...context.repo, issue_number: number, labels: [pr.label]}
+		);
+	}
 }
 
 interface TemplateVars {
@@ -449,12 +457,7 @@ interface TemplateVars {
 }
 
 function render(template: string, vars: TemplateVars): string {
-	return _render(template, vars);
-}
-
-async function openDevNullWritable(): Promise<stream.Writable> {
-	const file = await fs.open('/dev/null', 'w');
-	return file.createWriteStream();
+	return ejs.render(template, vars);
 }
 
 async function execAndSucceed(
@@ -476,14 +479,11 @@ async function execAndSucceed(
 async function toolExists(name: string): Promise<boolean> {
 	try {
 		debug(`running "${name} --help"`);
-		const code = await _exec(name, ['--help'], {
-			outStream: await openDevNullWritable(),
-			errStream: await openDevNullWritable()
-		});
+		const code = await _exec(name, ['--help'], {silent: true});
 		debug(`program exited with code ${code}`);
 		return code === 0;
 	} catch (err) {
-		debug(`program errored: ${err}`);
+		debug(`program errored: ${String(err)}`);
 		return false;
 	}
 }
