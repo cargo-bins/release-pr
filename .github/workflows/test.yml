@@ -6,14 +6,17 @@ on: # rebuild any PRs and main branch changes
       - main
       - 'releases/*'
 
+env:
+  NODE_VERSION: 24.x
+
 jobs:
   build: # make sure build/ci work properly
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - name: Set Node.js 24.x
+      - name: Set Node.js ${{ env.NODE_VERSION }}
         uses: actions/setup-node@v7.2.0
         with:
-          node-version: 24.x
+          node-version: ${{ env.NODE_VERSION }}
       - run: npm ci
       - run: npm run all

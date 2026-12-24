@@ -7,7 +7,7 @@
 		"build": "tsc",
 		"format": "prettier --write '**/*.ts'",
 		"format-check": "prettier --check '**/*.ts'",
-		"lint": "eslint && tsc -p __tests__",
+		"lint": "oxlint src && tsc -p __tests__",
 		"package": "ncc build lib/main.js --source-map --license LICENSE && cp src/default-template.ejs dist/",
 		"test": "node --test '__tests__/*.test.ts'",
 		"all": "npm run build && npm run format && npm run lint && npm run package && npm test"
@@ -26,14 +26,13 @@
 		"yup": "^1.7.1"
 	},
 	"devDependencies": {
-		"@eslint/js": "^10.0.1",
 		"@types/ejs": "^3.1.5",
 		"@types/node": "^24.19.5",
 		"@types/semver": "^7.8.0",
 		"@vercel/ncc": "^0.45.1",
-		"eslint": "^10.17.0",
+		"oxlint": "^1.99.0",
+		"oxlint-tsgolint": "^7.1.2000",
 		"prettier": "^3.10.3",
-		"typescript": "^6.0.3",
-		"typescript-eslint": "^8.77.0"
+		"typescript": "^7.1.2"
 	}
 }

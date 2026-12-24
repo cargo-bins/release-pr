@@ -1,0 +1,9 @@
+{
+  "options": {
+    "typeAware": true,
+    "denyWarnings": true
+  },
+  "rules": {
+    "unicorn/no-thenable": "off"
+  }
+}
