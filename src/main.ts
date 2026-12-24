@@ -390,9 +390,7 @@ async function makePR(
 	const body = render(template, vars);
 
 	debug('making request to github to create PR');
-	const {
-		data: {url, number}
-	} = await octokit.request('POST /repos/{owner}/{repo}/pulls', {
+	const {data} = await octokit.request('POST /repos/{owner}/{repo}/pulls', {
 		...context.repo,
 		title,
 		body,
@@ -402,12 +400,12 @@ async function makePR(
 		draft: pr.draft
 	});
 
-	debug(`API URL for PR: ${url}`);
+	debug(`API URL for PR: ${data.url}`);
 
 	// from: https://api.github.com/repos/passcod/cargo-release-pr-test/pulls/1
 	// to:   https://github.com/passcod/cargo-release-pr-test/pulls/1
 
-	const publicUrl = new URL(url);
+	const publicUrl = new URL(data.url);
 	publicUrl.hostname = publicUrl.hostname.replace(/^api[.]/, '');
 	publicUrl.pathname = publicUrl.pathname
 		.replace(/^[/]repos[/]/, '/')
@@ -421,7 +419,7 @@ async function makePR(
 		try {
 			await octokit.request(
 				'POST /repos/{owner}/{repo}/issues/{issue_number}/labels',
-				{...context.repo, issue_number: number, labels: [pr.label]}
+				{...context.repo, issue_number: data.number, labels: [pr.label]}
 			);
 		} catch (err) {
 			// The PR is already open, and a re-run could not push the branch again
