@@ -7,9 +7,5 @@ updates:
 
   - package-ecosystem: npm
     directory: /
-    ignore:
-      # Follows the Node version in action.yml
-      - dependency-name: "@types/node"
-        update-types: ["version-update:semver-major"]
     schedule:
       interval: daily

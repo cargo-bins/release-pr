@@ -16,9 +16,6 @@ on:
       - '**.md'
   workflow_dispatch:
 
-env:
-  NODE_VERSION: 24.x
-
 jobs:
   check-dist:
     runs-on: ubuntu-latest
@@ -26,10 +23,14 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Set Node.js ${{ env.NODE_VERSION }}
+      # The major version of @types/node
+      - id: node
+        run: echo "version=$(jq -r '.devDependencies["@types/node"] | capture("(?<major>[0-9]+)").major' package.json)" >> "$GITHUB_OUTPUT"
+
+      - name: Set Node.js ${{ steps.node.outputs.version }}
         uses: actions/setup-node@v7.2.0
         with:
-          node-version: ${{ env.NODE_VERSION }}
+          node-version: ${{ steps.node.outputs.version }}
 
       - name: Install dependencies
         run: npm ci
