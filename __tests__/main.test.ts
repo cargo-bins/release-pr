@@ -10,10 +10,11 @@ import {promisify} from 'node:util';
 
 const ACTION = path.join(import.meta.dirname, '..', 'dist', 'index.js');
 
-// Stands in for cargo, cargo-release and cargo-workspaces. `cargo release
-// version` writes the new version to a file, the other release steps do nothing
-// except for the commit.
+// Stands in for cargo, cargo-release and cargo-workspaces, and logs every call.
+// `cargo release version` writes the new version to a file, the other release
+// steps do nothing except for the commit.
 const CARGO = `#!/bin/sh
+echo "$(basename "$0") $*" >> "$(dirname "$0")/log"
 case "$*" in
 	"workspaces list --json")
 		echo '[{"name":"foo","version":"'"$(cat version)"'","location":"'"$PWD"'","private":false}]' ;;
@@ -48,13 +49,20 @@ interface Result {
 	stdout: string;
 	outputs: {[name: string]: string};
 	requests: {url: string; body: unknown}[];
-	branches: string[];
+	calls: string[]; // of the fake cargo
+	history: string[]; // of the clone, after the action
+	tags: string; // in the clone, after the action
+	pushed: string; // release branches on the remote, with their author
+	version: string; // on the pushed branch
 	dir: string;
 }
 
 // Runs the action in a shallow clone of a new repository, against a local
 // server in place of the GitHub API
-async function runAction(inputs: {[name: string]: string}): Promise<Result> {
+async function runAction(
+	inputs: {[name: string]: string},
+	refuseLabels = false
+): Promise<Result> {
 	const tmp = fs.realpathSync(
 		fs.mkdtempSync(path.join(os.tmpdir(), 'release-pr-'))
 	);
@@ -83,6 +91,11 @@ async function runAction(inputs: {[name: string]: string}): Promise<Result> {
 	git('-C', origin, 'add', '.');
 	git('-C', origin, 'commit', '-qm', 'one');
 	git('-C', origin, 'commit', '-qm', 'two', '--allow-empty');
+	// Not on main, so only fetched with --tags
+	git('-C', origin, 'switch', '-qc', '0.0');
+	git('-C', origin, 'commit', '-qm', 'old', '--allow-empty');
+	git('-C', origin, 'tag', 'v0.0.1');
+	git('-C', origin, 'switch', '-q', 'main');
 	git('clone', '-q', '--depth=1', `file://${origin}`, dir);
 
 	const requests: Result['requests'] = [];
@@ -93,6 +106,7 @@ async function runAction(inputs: {[name: string]: string}): Promise<Result> {
 			url: `${req.method} ${req.url}`,
 			body: body ? JSON.parse(body) : undefined
 		});
+		if (refuseLabels && req.url?.endsWith('/labels')) res.statusCode = 403;
 		res.setHeader('content-type', 'application/json');
 		res.end(
 			JSON.stringify({
@@ -137,14 +151,24 @@ async function runAction(inputs: {[name: string]: string}): Promise<Result> {
 				)
 			),
 			requests,
-			branches: git(
+			calls: fs.existsSync(path.join(bin, 'log'))
+				? fs
+						.readFileSync(path.join(bin, 'log'), 'utf-8')
+						.trim()
+						.split('\n')
+				: [],
+			history: git('-C', dir, 'log', '--format=%s').trim().split('\n'),
+			tags: git('-C', dir, 'tag').trim(),
+			pushed: git(
 				'-C',
 				origin,
 				'for-each-ref',
-				'--format=%(refname:short)'
-			)
-				.trim()
-				.split('\n'),
+				'--format=%(refname:short) %(authorname) %(authoremail)',
+				'refs/heads/release'
+			).trim(),
+			version: code
+				? ''
+				: git('-C', origin, 'show', 'release/foo/0.2.0:version').trim(),
 			dir
 		};
 	} finally {
@@ -154,12 +178,32 @@ async function runAction(inputs: {[name: string]: string}): Promise<Result> {
 }
 
 test('opens a release PR', async () => {
-	const {code, stdout, outputs, requests, branches, dir} = await runAction(
-		{}
-	);
+	const result = await runAction({});
+	const {code, stdout, outputs, requests, dir} = result;
 
 	assert.equal(code, 0, stdout);
-	assert.deepEqual(branches, ['main', 'release/foo/0.2.0']);
+	assert.deepEqual(result.calls, [
+		'cargo-workspaces --help',
+		'cargo workspaces list --json',
+		'cargo-release --help',
+		'cargo metadata --format-version=1',
+		'cargo release --version',
+		'cargo release changes',
+		'cargo release version minor --execute --verbose --no-confirm --allow-branch release/foo/minor',
+		'cargo check',
+		'cargo release replace --execute --verbose --no-confirm',
+		'cargo release hook --execute --verbose --no-confirm',
+		'cargo release commit --execute --verbose --no-confirm',
+		'cargo-workspaces --help',
+		'cargo workspaces list --json'
+	]);
+	assert.deepEqual(result.history, ['release', 'two', 'one']);
+	assert.equal(result.tags, 'v0.0.1');
+	assert.equal(
+		result.pushed,
+		'release/foo/0.2.0 github-actions <github-actions@github.com>'
+	);
+	assert.equal(result.version, '0.2.0');
 	assert.deepEqual(outputs, {
 		version: '0.2.0',
 		'pr-branch': 'release/foo/0.2.0',
@@ -204,6 +248,17 @@ test('labels the PR', async () => {
 	});
 });
 
+test('only warns when the label is refused', async () => {
+	const {code, stdout, outputs} = await runAction(
+		{'pr-label': 'release'},
+		true
+	);
+
+	assert.equal(code, 0, stdout);
+	assert.match(stdout, /^::warning::Could not add label release: /m);
+	assert.equal(outputs['pr-url'], 'https://github.com/owner/repo/pull/7');
+});
+
 test('renders a custom template', async () => {
 	const {code, stdout, requests} = await runAction({
 		'base-branch': 'stable',
@@ -224,12 +279,14 @@ test('renders a custom template', async () => {
 });
 
 test('commits as a bot user', async () => {
-	const {code, stdout} = await runAction({
-		'git-user-email':
-			'41898282+github-actions[bot]@users.noreply.github.com'
+	const email = '41898282+github-actions[bot]@users.noreply.github.com';
+	const {code, stdout, pushed} = await runAction({
+		'git-user-name': 'github-actions[bot]',
+		'git-user-email': email
 	});
 
 	assert.equal(code, 0, stdout);
+	assert.equal(pushed, `release/foo/0.2.0 github-actions[bot] <${email}>`);
 });
 
 test('does not log the token', async () => {

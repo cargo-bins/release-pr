@@ -133,7 +133,7 @@ enable post-release version bumps. Doing so will break this action.
 | `crate-path` | String | _(discovered)_ | The relative (from the repo root) path to the crate to publish. This is required if there is more than one crate in the repo, e.g. for workspaces, unless `crate-name` is provided. |
 | `crate-release-all` | Boolean | `false` | Flag to release all crates in the workspace. This option implicitly requires all found crates to have the same version. Exclusive against `crate-name` and `crate-path`. |
 | `pr-title` | String | `release: <%= crates.length === 1 ? crates[0].name : '' %> v<%= version.actual %>` | An [EJS] template string (or a literal string, so long as no EJS tags are present) for the title of the PR. |
-| `pr-label` | String | _optional_ | The name of a label to add to the PR. |
+| `pr-label` | String | _optional_ | The name of a label to add to the PR. The label should already exist: creating it needs the `issues: write` permission. If it can't be added, the action only warns. |
 | `pr-draft` | Boolean | `false` | Set to `true` to create the PR as Draft. |
 | `pr-modifiable` | Boolean | `true` | Set to `false` to disallow maintainers from editing the PR. Note that this is rarely enforceable, as the branch is created in the same repo. |
 | `pr-template` | String | _optional_ | An [EJS] template string for the body of the PR. This is mutually exclusive with `pr-template-file`. If neither is provided, the [default template] is used. |

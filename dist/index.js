@@ -45337,7 +45337,13 @@ async function makePR(octokit, inputs, crateDetails, baseBranch, branchName, new
     setOutput('pr-url', publicUrl.toString());
     if (pr.label) {
         info(`Adding label ${pr.label}`);
-        await octokit.request('POST /repos/{owner}/{repo}/issues/{issue_number}/labels', { ...github_context.repo, issue_number: number, labels: [pr.label] });
+        try {
+            await octokit.request('POST /repos/{owner}/{repo}/issues/{issue_number}/labels', { ...github_context.repo, issue_number: number, labels: [pr.label] });
+        }
+        catch (err) {
+            // The PR is already open, and a re-run could not push the branch again
+            warning(`Could not add label ${pr.label}: ${String(err)}`);
+        }
     }
 }
 function render(template, vars) {

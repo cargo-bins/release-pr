@@ -7,5 +7,12 @@ updates:
 
   - package-ecosystem: npm
     directory: /
+    ignore:
+      # typescript-eslint does not support TypeScript 7 yet
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
+      # Follows the Node version in action.yml
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
     schedule:
       interval: daily
