@@ -18,17 +18,17 @@ const SCHEMA = object({
 			is: (name: string, path: string, all: boolean) =>
 				((name?.length ?? 0) > 0 || (path?.length ?? 0) > 0) && all,
 
-			then: bool().required(
-				'You must either specify a crate "name" or "path" to release a single crate, or "release-all" to release all crates in the workspace'
-			),
-			otherwise: bool()
+			then: schema =>
+				schema.required(
+					'You must either specify a crate "name" or "path" to release a single crate, or "release-all" to release all crates in the workspace'
+				)
 		})
 	})
 		.noUnknown()
 		.required(),
 	git: object({
 		name: string().required(),
-		email: string().required().email(),
+		email: string().required(),
 		branchPrefix: string().required(),
 		branchSeparator: string().default('/')
 	})
@@ -47,10 +47,10 @@ const SCHEMA = object({
 		templateExclusive: bool().when(['template', 'templateFile'], {
 			is: (string: string, file: string) =>
 				(string?.length ?? 0) > 0 && (file?.length ?? 0) > 0,
-			then: bool().required(
-				'template and templateFile are mutually exclusive'
-			),
-			otherwise: bool()
+			then: schema =>
+				schema.required(
+					'template and templateFile are mutually exclusive'
+				)
 		}),
 
 		mergeStrategy: string()
@@ -99,6 +99,6 @@ export default async function getInputs(): Promise<InputsType> {
 
 	delete inputs.pr.templateExclusive;
 	delete inputs.crate.exclusive;
-	debug(`inputs: ${JSON.stringify(inputs)}`);
+	debug(`inputs: ${JSON.stringify({...inputs, githubToken: '***'})}`);
 	return inputs;
 }

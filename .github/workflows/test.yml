@@ -6,12 +6,22 @@ on: # rebuild any PRs and main branch changes
       - main
       - 'releases/*'
 
+permissions:
+  contents: read
+
 jobs:
   build: # make sure build/ci work properly
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - run: |
-          npm install
-      - run: |
-          npm run all
+      # The major version of @types/node
+      - id: node
+        run: |
+          version=$(jq -er '.devDependencies["@types/node"] | capture("(?<major>[0-9]+)").major' package.json)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Set Node.js ${{ steps.node.outputs.version }}
+        uses: actions/setup-node@v7.2.0
+        with:
+          node-version: ${{ steps.node.outputs.version }}
+      - run: npm ci
+      - run: npm run all
